@@ -245,9 +245,11 @@ func (app *AppData) startHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// 提前释放读锁以减少锁持有时间
+	app.mutex.RUnlock()
+
 	// 随机打乱选项
 	shuffledOptions := shuffleOptions(filteredOptions)
-	app.mutex.RUnlock()
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
@@ -264,12 +266,22 @@ func (app *AppData) currentHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 在读锁下深拷贝所需数据，避免在解锁后读取底层切片/映射导致数据竞争
 	app.mutex.RLock()
-	results := app.Results
-	totalParticipants := len(app.Options)
+	optionsCopy := make([]SortOption, len(app.Options))
+	copy(optionsCopy, app.Options)
+
+	submissionsCopy := make([]ClientSubmission, len(app.Results.Submissions))
+	copy(submissionsCopy, app.Results.Submissions)
+
+	countsCopy := make(map[int]int, len(app.Results.Counts))
+	for k, v := range app.Results.Counts {
+		countsCopy[k] = v
+	}
 	app.mutex.RUnlock()
 
-	submitted := len(results.Submissions)
+	totalParticipants := len(optionsCopy)
+	submitted := len(submissionsCopy)
 	visible := false
 	if totalParticipants > 0 {
 		ratio := float64(submitted) / float64(totalParticipants)
@@ -281,9 +293,9 @@ func (app *AppData) currentHandler(w http.ResponseWriter, r *http.Request) {
 	var respData map[string]interface{}
 	if visible {
 		respData = map[string]interface{}{
-			"options":          results.Options,
+			"options":          optionsCopy,
 			"submission_count": submitted,
-			"counts":           results.Counts,
+			"counts":           countsCopy,
 		}
 	} else {
 		emptyCounts := make(map[int]int)
@@ -302,7 +314,7 @@ func (app *AppData) currentHandler(w http.ResponseWriter, r *http.Request) {
 			if visible {
 				return "Current sorting results"
 			}
-			return "Results are hidde"
+			return "Results are hidden"
 		}(),
 	})
 }
@@ -414,6 +426,15 @@ func (app *AppData) submitHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	app.mutex.Lock()
+
+	// 在写锁下再次检查重复提交，避免读锁与写锁之间的竞态窗口
+	for _, sub := range app.Results.Submissions {
+		if sub.Name == submission.Name {
+			app.mutex.Unlock()
+			http.Error(w, "This name has already submitted a ranking", http.StatusConflict)
+			return
+		}
+	}
 	app.Results.Submissions = append(app.Results.Submissions, clientInfo)
 
 	// Update counts based on position (higher position = higher rank)
