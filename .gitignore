@@ -1,4 +1,7 @@
 *.txt
 node_modules
 .next
-r.json
+*.json
+dist
+
+anonymoussort

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { navigateToHash } from '@/components/HashRouter';
 import { apiService } from '@/lib/api';
 import { SortOption } from '@/lib/types';
 
@@ -18,18 +18,10 @@ export default function ResultsPage() {
   const [error, setError] = useState('');
   const [showSuccess, setShowSuccess] = useState(false);
   
-  const router = useRouter();
-  const searchParams = useSearchParams();
 
   useEffect(() => {
-    // 如果是刚提交完成，显示成功消息
-    if (searchParams.get('submitted') === 'true') {
-      setShowSuccess(true);
-      setTimeout(() => setShowSuccess(false), 5000);
-    }
-    
     loadResults();
-  }, [searchParams]);
+  }, []);
 
   const loadResults = async () => {
     try {
@@ -40,17 +32,31 @@ export default function ResultsPage() {
         const { options, counts, submission_count } = response.data;
         
         // 计算排名结果
-        const rankingResults: RankingResult[] = options
+        const sortedResults = options
           .map(option => ({
             option,
             score: counts[option.id.toString()] || 0,
             rank: 0, // 后面计算
           }))
-          .sort((a, b) => b.score - a.score) // 按分数降序排列
-          .map((item, index) => ({
-            ...item,
-            rank: index + 1,
-          }));
+          .sort((a, b) => b.score - a.score); // 按分数降序排列
+
+        // 处理并列排名
+        const rankingResults: RankingResult[] = [];
+        let currentRank = 1;
+        
+        for (let i = 0; i < sortedResults.length; i++) {
+          const current = sortedResults[i];
+          
+          // 如果不是第一个且分数与前一个不同，更新排名
+          if (i > 0 && current.score !== sortedResults[i - 1].score) {
+            currentRank = i + 1;
+          }
+          
+          rankingResults.push({
+            ...current,
+            rank: currentRank,
+          });
+        }
 
         setResults(rankingResults);
         setSubmissionCount(submission_count);
@@ -132,7 +138,7 @@ export default function ResultsPage() {
                 刷新
               </button>
               <button
-                onClick={() => router.push('/')}
+                onClick={() => navigateToHash('')}
                 className="btn-primary"
               >
                 返回首页

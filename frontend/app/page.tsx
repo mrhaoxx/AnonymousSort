@@ -1,14 +1,15 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect } from 'react';
 import { apiService } from '@/lib/api';
+import { useHashRouter, navigateToHash } from '@/components/HashRouter';
+import RankingPage from './ranking/page';
+import ResultsPage from './results/page';
 
-export default function HomePage() {
+function HomeContent() {
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const router = useRouter();
 
   const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,7 +30,7 @@ export default function HomePage() {
           name: name.trim(),
           options: response.data,
         }));
-        router.push('/ranking');
+        navigateToHash('ranking');
       } else {
         setError(response.message || '获取排序选项失败');
       }
@@ -109,7 +110,7 @@ export default function HomePage() {
 
           <div className="mt-8 pt-6 border-t border-gray-200">
             <button
-              onClick={() => router.push('/results')}
+              onClick={() => navigateToHash('results')}
               className="w-full btn-secondary"
             >
               查看排序结果
@@ -128,4 +129,17 @@ export default function HomePage() {
       </div>
     </div>
   );
+}
+
+export default function HomePage() {
+  const { currentHash } = useHashRouter();
+
+  switch (currentHash) {
+    case 'ranking':
+      return <RankingPage />;
+    case 'results':
+      return <ResultsPage />;
+    default:
+      return <HomeContent />;
+  }
 }

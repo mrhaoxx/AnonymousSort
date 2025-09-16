@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { navigateToHash } from '@/components/HashRouter';
 import {
   DndContext,
   closestCenter,
@@ -39,7 +39,6 @@ export default function RankingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [showConfirmModal, setShowConfirmModal] = useState(false);
-  const router = useRouter();
 
   // 简化的传感器配置
   const sensors = useSensors(
@@ -68,9 +67,9 @@ export default function RankingPage() {
       setOptions(data.options);
     } else {
       // 如果没有数据，跳转回首页
-      router.push('/');
+      navigateToHash('');
     }
-  }, [router]);
+  }, []);
 
   const handleDragStart = (event: DragStartEvent) => {
     // setActiveId(Number(event.active.id)); // Removed activeId state
@@ -122,11 +121,10 @@ export default function RankingPage() {
 
       if (response.success) {
         // 清除localStorage数据
-        localStorage.removeItem('rankingData');
-        // 关闭弹窗
+        localStorage.removeItem('rankingData');        // 关闭弹窗
         setShowConfirmModal(false);
         // 跳转到结果页面
-        router.push('/results?submitted=true');
+        navigateToHash('results');
       } else {
         setError(response.message || '提交失败');
         setShowConfirmModal(false);
@@ -160,7 +158,7 @@ export default function RankingPage() {
   };
 
   const handleBack = () => {
-    router.push('/');
+    navigateToHash('');
   };
 
   if (!rankingData) {

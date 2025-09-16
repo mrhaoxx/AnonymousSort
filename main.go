@@ -12,7 +12,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"embed"
 )
+
+//go:embed frontend/dist/*
+var uiFS embed.FS
 
 // SortOption represents a single option to be sorted
 type SortOption struct {
@@ -494,17 +499,16 @@ func initializeApp(optionsFile, resultsFile string) (*AppData, error) {
 
 // setupRoutes sets up HTTP routes
 func (app *AppData) setupRoutes() {
-	http.HandleFunc("/start", app.startHandler)
-	http.HandleFunc("/current", app.currentHandler)
-	http.HandleFunc("/submit", app.submitHandler)
+	http.HandleFunc("/api/start", app.startHandler)
+	http.HandleFunc("/api/current", app.currentHandler)
+	http.HandleFunc("/api/submit", app.submitHandler)
 
-	// Health check endpoint
-	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"success": true,
-			"message": "Server is healthy",
-		})
+	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			http.ServeFileFS(w, r, uiFS, "frontend/dist/index.html")
+			return
+		}
+		http.ServeFileFS(w, r, uiFS, "frontend/dist"+r.URL.Path)
 	})
 }
 
@@ -541,7 +545,6 @@ func main() {
 	log.Println("  POST /start   - Get randomly shuffled options (excluding yourself)")
 	log.Println("  GET  /current - Get current sorting results")
 	log.Println("  POST /submit  - Submit sorted options with your name")
-	log.Println("  GET  /health  - Health check")
 
 	if err := http.ListenAndServe(port, nil); err != nil {
 		log.Fatalf("Server failed to start: %v", err)
